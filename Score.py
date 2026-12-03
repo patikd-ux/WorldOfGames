@@ -47,6 +47,22 @@ def write_score(score):
     return True
 
 
+def init_score_file():
+    # Controlled initialization: create the score file with 0 only if nothing exists
+    # at that path. An existing score is never overwritten.
+    try:
+        with open(SCORES_FILE_PATH, "x", encoding="utf-8") as score_file:
+            score_file.write("0")
+    except FileExistsError:
+        print(f"The score file {SCORES_FILE_PATH} already exists; it was left unchanged.")
+        return True
+    except OSError:
+        print(f"Error: could not create the score file {SCORES_FILE_PATH}.")
+        return False
+    print(f"Created the score file {SCORES_FILE_PATH} with the value 0.")
+    return True
+
+
 def is_valid_player_data(data):
     if not isinstance(data, dict) or not isinstance(data.get("players"), dict):
         return False
@@ -123,4 +139,3 @@ def get_leaderboard():
     rows = [{"rank": rank, "name": name, "score": stats["score"], "wins": stats["wins"]}
             for rank, (name, stats) in enumerate(ranking, start=1)]
     return {"rows": rows, "last_player": data.get("last_player")}
-
