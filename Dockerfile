@@ -11,8 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY Utils.py Score.py MainScores.py ./
 COPY templates/ templates/
 
-# Part 2: an initial score file inside the image (Part 3 moves it to external storage)
-RUN echo 0 > /Scores.txt
+# Score file path. The file is NOT in the image: it is mounted from external storage
+# (docker-compose.yml), so a rebuild or a new container never resets the score.
 ENV WOG_SCORES_FILE=/Scores.txt
 
 # Leaderboard file path. Not created in the image: a missing file means "no players yet".
@@ -26,4 +26,3 @@ RUN useradd --no-create-home wog
 USER wog
 
 CMD ["python", "MainScores.py"]
-
