@@ -1,22 +1,8 @@
 import os
-from pathlib import Path
-
-# Name of the file that stores the single shared score total.
-SCORES_FILE_NAME = "Scores.txt"
-
-# Full path of the score file, shared by the console game and the score service.
-# By default it sits in the project folder, no matter which folder the program
-# is started from. The container sets WOG_SCORES_FILE=/Scores.txt to use its own file.
-SCORES_FILE_PATH = Path(os.environ.get(
-    "WOG_SCORES_FILE", Path(__file__).resolve().parent / SCORES_FILE_NAME))
-
-# File that stores each player's score and number of wins (the leaderboard).
-PLAYER_SCORES_FILE_NAME = "PlayerScores.json"
-PLAYER_SCORES_FILE_PATH = Path(os.environ.get(
-    "WOG_PLAYER_SCORES_FILE", Path(__file__).resolve().parent / PLAYER_SCORES_FILE_NAME))
 
 # Returned when reading or writing the score fails.
 # A valid score is always a whole number >= 0, so -1 can never be mistaken for one.
+# (Part 3: the score and the leaderboard live in MySQL - see Database.py and Score.py.)
 BAD_RETURN_CODE = -1
 
 
@@ -39,4 +25,3 @@ def get_number_in_range(prompt, min_value, max_value):
         if min_value <= number <= max_value:
             return number
         print(f"Out of range: please enter a number between {min_value} and {max_value}.")
-

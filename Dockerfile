@@ -12,11 +12,8 @@ COPY Utils.py Score.py Database.py MainScores.py alembic.ini ./
 COPY templates/ templates/
 COPY migrations/ migrations/
 
-# The score lives in MySQL (connection settings come from the environment, see
-# docker-compose.yml). No score file and no password are stored in the image.
-
-# Leaderboard file path. Not created in the image: a missing file means "no players yet".
-ENV WOG_PLAYER_SCORES_FILE=/PlayerScores.json
+# The score and the leaderboard live in MySQL (connection settings come from the
+# environment, see docker-compose.yml). No score file and no password are in the image.
 
 # Internal port of the service (PORT in MainScores.py); mapped to 8777 on the host
 EXPOSE 5000
