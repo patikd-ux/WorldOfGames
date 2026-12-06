@@ -1,6 +1,6 @@
 venv/
-__pycache__/
-*.pyc
+**/__pycache__/
+**/*.pyc
 .git/
 Scores.txt
 PlayerScores.json

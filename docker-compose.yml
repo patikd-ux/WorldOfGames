@@ -1,19 +1,21 @@
 # World of Games services.
 # Settings and passwords come from .env (copy .env.example to .env first).
 #
-# Score file (until the score moves to MySQL): the host file ./Scores.txt is bind-mounted
-# to /Scores.txt. Initialize it first (creates it with 0 only if missing):
-#   python -c "import Score; Score.init_score_file()"
-services:
-  scores:
-    build: .
-    image: patik4790/wog-scores:latest
-    container_name: wog-scores
-    ports:
-      - "8777:5000"
-    volumes:
-      - ./Scores.txt:/Scores.txt:ro
+# Startup order (Part 3 task 5): readiness -> schema -> migrations -> app
+#   mysql    healthy (health check) - creates the empty "games" schema on its first start
+#   migrate  runs "alembic upgrade head" once, then exits (safe to re-run)
+#   scores   starts only after the migration finished successfully
 
+# DB connection settings shared by the services that talk to MySQL.
+# Inside Docker the host is the service name "mysql", never "localhost".
+x-db-settings: &db-settings
+  WOG_DB_HOST: mysql
+  WOG_DB_PORT: "3306"
+  MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+  MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+
+services:
   mysql:
     image: mysql:8.4
     container_name: wog-mysql
@@ -32,6 +34,28 @@ services:
       timeout: 3s
       retries: 20
       start_period: 30s
+
+  migrate:
+    build: .
+    image: patik4790/wog-scores:latest
+    container_name: wog-migrate
+    command: ["alembic", "upgrade", "head"]
+    environment: *db-settings
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  scores:
+    build: .
+    image: patik4790/wog-scores:latest
+    container_name: wog-scores
+    environment: *db-settings
+    ports:
+      - "8777:5000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   wog-mysql-data:
