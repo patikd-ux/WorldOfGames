@@ -1,8 +1,9 @@
-# Score service of World of Games.
-# The score lives OUTSIDE the image: the host file ./Scores.txt is bind-mounted to /Scores.txt.
-# Initialize it first (creates it with 0 only if missing, never overwrites a score):
+# World of Games services.
+# Settings and passwords come from .env (copy .env.example to .env first).
+#
+# Score file (until the score moves to MySQL): the host file ./Scores.txt is bind-mounted
+# to /Scores.txt. Initialize it first (creates it with 0 only if missing):
 #   python -c "import Score; Score.init_score_file()"
-# Without it, Docker would create an empty FOLDER named Scores.txt in its place.
 services:
   scores:
     build: .
@@ -12,3 +13,25 @@ services:
       - "8777:5000"
     volumes:
       - ./Scores.txt:/Scores.txt:ro
+
+  mysql:
+    image: mysql:8.4
+    container_name: wog-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+      MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    ports:
+      - "3306:3306"
+    volumes:
+      - wog-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  wog-mysql-data:
