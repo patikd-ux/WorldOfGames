@@ -1,30 +1,32 @@
-World of Games - score service (MainScores.py)
+World of Games - score service (MainScores.py) with MySQL
 
 What it does:
   A Flask web service that shows the total score and the player leaderboard at
   http://localhost:8777. Inside the container the service listens on port 5000,
-  and Docker maps host port 8777 to it.
+  and Docker maps host port 8777 to it. The score and the leaderboard live in MySQL
+  (database "games", tables users_scores and player_scores).
 
-Files inside the container:
-  /Scores.txt          the total score (path set by WOG_SCORES_FILE in the Dockerfile)
-  /PlayerScores.json   the leaderboard (path set by WOG_PLAYER_SCORES_FILE in the Dockerfile)
+First time only:
+  cp .env.example .env          then set your own passwords in .env
 
-Start with Docker Compose (from the project folder):
+Services (docker-compose.yml), started in this order:
+  mysql     MySQL 8.4, data in the volume worldofgames_wog-mysql-data
+  migrate   runs "alembic upgrade head" once, then exits (code 0)
+  scores    the web service, connects to MySQL by the service name "mysql"
+
+Start / check / stop (from the project folder):
   docker compose up -d --build
-  docker compose ps
+  docker compose ps -a
+  docker logs wog-migrate
+  docker compose down           (keeps the scores)
+  NEVER: docker compose down -v (deletes the volume and every score)
+
+Browser test on the isolated test stack (in-memory MySQL, known data: score 100):
   docker compose down
-
-Show your real score and leaderboard (both files must exist - win one round first):
-  docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
-  docker compose -f docker-compose.yml -f docker-compose.local.yml down
-
-Browser test (Selenium) with the test score file (100):
-  docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build
+  docker compose -p wog-test -f docker-compose.yml -f docker-compose.test.yml up -d --build
   python tests/e2e.py
-  docker compose -f docker-compose.yml -f docker-compose.test.yml down
+  docker compose -p wog-test -f docker-compose.yml -f docker-compose.test.yml down
+  docker compose up -d
 
-Direct container run (same result, without Compose):
-  docker build -t patik4790/wog-scores:latest .
-  docker run --rm -d -p 8777:5000 --name wog-scores patik4790/wog-scores:latest
-  docker stop wog-scores
-
+Look inside the database:
+  docker exec wog-mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" games -e "SELECT * FROM users_scores; SELECT * FROM player_scores;"'

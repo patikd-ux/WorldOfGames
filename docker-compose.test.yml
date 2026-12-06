@@ -1,8 +1,43 @@
-# Test setup: mount the dedicated test score file over the image's /Scores.txt.
-# Use together with the main file:
-#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build
+# Isolated test stack: the same services and migrations as production, but
+#   - its own project name and container names, so it never touches the real stack
+#   - MySQL data in memory (tmpfs): every run starts EMPTY and leaves nothing behind
+#   - known test data loaded by the "seed" service after the migrations
+# Order: mysql (healthy) -> migrate -> seed -> scores
+#
+# Run (stop the real stack first: docker compose down - its data stays in its volume):
+#   docker compose -p wog-test -f docker-compose.yml -f docker-compose.test.yml up -d --build
+#   python tests/e2e.py
+#   docker compose -p wog-test -f docker-compose.yml -f docker-compose.test.yml down
 services:
-  scores:
-    volumes:
-      - ./tests/test-score.txt:/Scores.txt:ro
+  mysql:
+    container_name: wog-test-mysql
+    # No persistent volume and no published port in the test stack
+    volumes: !reset []
+    ports: !reset []
+    tmpfs:
+      - /var/lib/mysql
 
+  migrate:
+    container_name: wog-test-migrate
+
+  seed:
+    image: mysql:8.4
+    container_name: wog-test-seed
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+      MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    volumes:
+      - ./tests/seed-test-data.sql:/seed/seed-test-data.sql:ro
+    # Uses the mysql client from the MySQL image; connects to the service name "mysql"
+    entrypoint: ["sh", "-c", "mysql -h mysql -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" < /seed/seed-test-data.sql"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  scores:
+    container_name: wog-test-scores
+    depends_on:
+      seed:
+        condition: service_completed_successfully
