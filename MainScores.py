@@ -11,7 +11,9 @@ app = Flask(__name__)
 
 @app.route("/", methods=["GET"])
 def score_server():
-    score = read_score(missing_is_zero=False)
+    # The score comes from MySQL. If the database cannot be reached, show a clear error
+    # (HTTP 500) instead of a made-up score.
+    score = read_score()
     if score == BAD_RETURN_CODE:
         return render_template("score.html", error="Error: the score is not available."), 500
     return render_template("score.html", score=score, leaderboard=get_leaderboard())
