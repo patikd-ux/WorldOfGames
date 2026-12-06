@@ -1,3 +1,8 @@
+# Score service of World of Games.
+# The score lives OUTSIDE the image: the host file ./Scores.txt is bind-mounted to /Scores.txt.
+# Initialize it first (creates it with 0 only if missing, never overwrites a score):
+#   python -c "import Score; Score.init_score_file()"
+# Without it, Docker would create an empty FOLDER named Scores.txt in its place.
 services:
   scores:
     build: .
@@ -5,4 +10,5 @@ services:
     container_name: wog-scores
     ports:
       - "8777:5000"
-
+    volumes:
+      - ./Scores.txt:/Scores.txt:ro
