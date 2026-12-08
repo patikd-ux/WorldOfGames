@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Guess Game - World of Games{% endblock %}
+{% block content %}
+  <p class="eyebrow">Guess Game - difficulty {{ difficulty }}</p>
+  <h1>Guess the number</h1>
+  <p>{{ player }}, the computer chose a number between 1 and {{ difficulty }}. Can you guess it?</p>
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% endif %}
+  <form action="{{ url_for('guess_game', round_id=round_id) }}" method="post">
+    <label>Your guess
+      <input type="number" name="guess" min="1" max="{{ difficulty }}" step="1" value="{{ value or '' }}" required autofocus>
+    </label>
+    <button type="submit">Check my guess</button>
+  </form>
+  <div class="links"><a href="{{ url_for('game_picker', name=player) }}">Choose another game</a></div>
+{% endblock %}

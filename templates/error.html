@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Error - World of Games{% endblock %}
+{% block content %}
+  <p class="eyebrow">World of Games</p>
+  <h1>Something went wrong</h1>
+  <p class="error">{{ message }}</p>
+  <div class="links"><a href="{{ url_for('intro') }}">Back to the start</a></div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Choose a game - World of Games{% endblock %}
+{% block content %}
+  <p class="eyebrow">Hello {{ name }}</p>
+  <h1>Choose a game</h1>
+  {% for message in errors or [] %}
+    <p class="error">{{ message }}</p>
+  {% endfor %}
+  <form action="{{ url_for('game_picker') }}" method="post">
+    <input type="hidden" name="name" value="{{ name }}">
+    <fieldset>
+      <legend>Game</legend>
+      {% for key, game in games.items() %}
+        <label class="choice">
+          <input type="radio" name="game" value="{{ key }}" required {% if key == chosen_game %}checked{% endif %}>
+          <span><strong>{{ game.title }}</strong> - {{ game.description }}</span>
+        </label>
+      {% endfor %}
+    </fieldset>
+    <label>Difficulty (1 = easy, 5 = hard)
+      <select name="difficulty" required>
+        {% for level in difficulties %}
+          <option value="{{ level }}">{{ level }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Start the round</button>
+  </form>
+  <div class="links"><a href="{{ url_for('intro') }}">Change name</a></div>
+{% endblock %}

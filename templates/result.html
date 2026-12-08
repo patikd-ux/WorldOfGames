@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Result - World of Games{% endblock %}
+{% block content %}
+  <p class="eyebrow">{{ title }} - difficulty {{ game_round.difficulty }}</p>
+  {% if game_round.status == "won" %}
+    <h1 class="won">You won!</h1>
+    <p>{{ game_round.points }} points were added to the score.</p>
+  {% else %}
+    <h1 class="lost">Sorry, you lost</h1>
+    <p>No points this time. Better luck next round!</p>
+  {% endif %}
+  {% for line in details %}
+    <p>{{ line }}</p>
+  {% endfor %}
+  <p class="eyebrow">This result is saved. Refreshing this page does not add points again.</p>
+  <div class="links">
+    <a href="{{ url_for('game_picker', name=game_round.player_name) }}">Play a new round</a>
+    <a href="{{ score_url }}">See the score</a>
+  </div>
+{% endblock %}
