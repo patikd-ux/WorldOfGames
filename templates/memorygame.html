@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Memory Game - World of Games{% endblock %}
+{% block content %}
+  <style>
+    /* The form uses display: grid, which would override the hidden attribute without this */
+    [hidden] { display: none !important; }
+    .sequence { font-size: 2.2rem; font-weight: 700; letter-spacing: 0.15em; }
+  </style>
+  <p class="eyebrow">Memory Game - difficulty {{ difficulty }}</p>
+  <h1>Remember the sequence</h1>
+  {% if sequence %}
+    <p id="sequence" class="sequence">{{ sequence | join(" ") }}</p>
+  {% elif notice %}
+    <p>{{ notice }}</p>
+  {% endif %}
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% endif %}
+  <form id="answer-form" action="{{ url_for('memory_game', round_id=round_id) }}" method="post" {% if sequence %}hidden{% endif %}>
+    <label>Enter the {{ difficulty }} numbers you saw, separated by spaces
+      <input name="numbers" value="{{ value or '' }}" autocomplete="off" required>
+    </label>
+    <button type="submit">Check my answer</button>
+  </form>
+  <div class="links"><a href="{{ url_for('game_picker', name=player) }}">Choose another game</a></div>
+  {% if sequence %}
+    <script>
+      // After 0.7 seconds: remove the sequence from the page (not only hide it), then show the form
+      setTimeout(function () {
+        document.getElementById("sequence").remove();
+        var form = document.getElementById("answer-form");
+        form.hidden = false;
+        form.querySelector("input").focus();
+      }, 700);
+    </script>
+  {% endif %}
+{% endblock %}

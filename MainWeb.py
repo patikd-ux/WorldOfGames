@@ -1,8 +1,9 @@
 import os
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, make_response, redirect, render_template, request, url_for
 
 import GuessGame
+import MemoryGame
 import Rounds
 from Rounds import RoundStoreError
 from Score import PLAYER_NAME_MAX_LENGTH, normalize_player_name
@@ -14,8 +15,11 @@ PORT = 5001
 # Where the "See the score" link points
 SCORE_URL = os.environ.get("WOG_SCORE_URL", "http://localhost:8777/")
 
-# Games that have a web page. Memory and Currency are added in the next steps.
+# Games that have a web page. Currency Roulette is added in the next step.
 GAMES = {
+    "memory": {"title": "Memory Game", "page": "memory_game",
+               "description": "a sequence of numbers will appear for 0.7 seconds "
+                              "and you have to guess it back"},
     "guess": {"title": "Guess Game", "page": "guess_game",
               "description": "guess a number and see if you chose like the computer"},
 }
@@ -28,6 +32,8 @@ def new_secret(game, difficulty):
     # The answer is created and kept on the server, never sent to the browser
     if game == "guess":
         return {"number": GuessGame.generate_number(difficulty)}
+    if game == "memory":
+        return {"sequence": MemoryGame.generate_sequence(difficulty)}
     raise ValueError(f"unknown game: {game}")
 
 
@@ -37,6 +43,9 @@ def result_details(game_round):
     if game_round["game"] == "guess":
         return [f"Your guess: {answer['guess']}.",
                 f"The secret number was {secret['number']}."]
+    if game_round["game"] == "memory":
+        return ["Your answer: " + " ".join(str(n) for n in answer["numbers"]) + ".",
+                "The sequence was: " + " ".join(str(n) for n in secret["sequence"]) + "."]
     return []
 
 
@@ -46,6 +55,13 @@ def load_round(round_id, game):
     if game_round is None or game_round["game"] != game:
         abort(404)
     return game_round
+
+
+def no_store(body, status=200):
+    # The browser must not keep a copy: the Back button cannot bring the sequence back
+    response = make_response(body, status)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.errorhandler(RoundStoreError)
@@ -115,6 +131,36 @@ def guess_game(round_id):
         return redirect(url_for("result", round_id=round_id), code=303)
 
     return render_template("guessgame.html", **page)
+
+
+@app.route("/memorygame/<round_id>", methods=["GET", "POST"])
+def memory_game(round_id):
+    game_round = load_round(round_id, "memory")
+    if game_round["status"] != "open":
+        return redirect(url_for("result", round_id=round_id), code=303)
+    difficulty = game_round["difficulty"]
+    page = {"round_id": round_id, "difficulty": difficulty, "player": game_round["player_name"]}
+
+    if request.method == "POST":
+        text = request.form.get("numbers", "")
+        try:
+            numbers = MemoryGame.parse_numbers(text, difficulty)
+        except ValueError as error:
+            # The form again, never the sequence
+            return no_store(render_template("memorygame.html", **page,
+                                            error=f"Invalid input: {error}.", value=text), 400)
+        # The server decides: the sequence comes from the database, not from the browser
+        won = MemoryGame.is_list_equal(game_round["secret"]["sequence"], numbers)
+        Rounds.finish_round(round_id, won, {"numbers": numbers})
+        return redirect(url_for("result", round_id=round_id), code=303)
+
+    # The sequence is sent only on the first view of the round; a refresh gets the form only
+    if Rounds.mark_shown(round_id):
+        return no_store(render_template("memorygame.html", **page,
+                                        sequence=game_round["secret"]["sequence"]))
+    return no_store(render_template("memorygame.html", **page,
+                                    notice="The sequence of this round was already shown. "
+                                           "Enter the numbers you remember."))
 
 
 @app.get("/result/<round_id>")
