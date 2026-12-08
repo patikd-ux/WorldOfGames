@@ -1,7 +1,9 @@
 import os
+from decimal import Decimal
 
 from flask import Flask, abort, make_response, redirect, render_template, request, url_for
 
+import CurrencyRouletteGame
 import GuessGame
 import MemoryGame
 import Rounds
@@ -15,13 +17,18 @@ PORT = 5001
 # Where the "See the score" link points
 SCORE_URL = os.environ.get("WOG_SCORE_URL", "http://localhost:8777/")
 
-# Games that have a web page. Currency Roulette is added in the next step.
+# Exchange-rate API. Overridden only in tests, for example to simulate an API failure.
+EXCHANGE_API_URL = os.environ.get("WOG_EXCHANGE_API_URL", CurrencyRouletteGame.API_URL)
+
+# The three games, in the same order as the command-line menu
 GAMES = {
     "memory": {"title": "Memory Game", "page": "memory_game",
                "description": "a sequence of numbers will appear for 0.7 seconds "
                               "and you have to guess it back"},
     "guess": {"title": "Guess Game", "page": "guess_game",
               "description": "guess a number and see if you chose like the computer"},
+    "currency": {"title": "Currency Roulette", "page": "currency_game",
+                 "description": "try and guess the value of a random amount of USD in ILS"},
 }
 DIFFICULTIES = list(range(Rounds.MIN_DIFFICULTY, Rounds.MAX_DIFFICULTY + 1))
 
@@ -29,12 +36,24 @@ app = Flask(__name__)
 
 
 def new_secret(game, difficulty):
-    # The answer is created and kept on the server, never sent to the browser
+    # The answer is created and kept on the server, never sent to the browser.
+    # Currency Roulette raises ExchangeRateError when the rate is not available.
     if game == "guess":
         return {"number": GuessGame.generate_number(difficulty)}
     if game == "memory":
         return {"sequence": MemoryGame.generate_sequence(difficulty)}
+    if game == "currency":
+        amount = CurrencyRouletteGame.generate_amount()
+        rate = CurrencyRouletteGame.get_exchange_rate(EXCHANGE_API_URL)
+        return {"amount": amount, "rate": rate,
+                "correct": CurrencyRouletteGame.calculate_ils(amount, rate)}
     raise ValueError(f"unknown game: {game}")
+
+
+def currency_margin(difficulty):
+    # The allowed distance from the correct value, from the game's own rule
+    lower, upper = CurrencyRouletteGame.get_money_interval(difficulty, Decimal(0))
+    return upper
 
 
 def result_details(game_round):
@@ -46,6 +65,11 @@ def result_details(game_round):
     if game_round["game"] == "memory":
         return ["Your answer: " + " ".join(str(n) for n in answer["numbers"]) + ".",
                 "The sequence was: " + " ".join(str(n) for n in secret["sequence"]) + "."]
+    if game_round["game"] == "currency":
+        return [f"Your guess: {answer['guess']} ILS.",
+                f"The correct value of {secret['amount']} USD was {secret['correct']} ILS "
+                f"(rate: {secret['rate']}).",
+                f"A win needed a guess within {currency_margin(game_round['difficulty'])} ILS of it."]
     return []
 
 
@@ -105,7 +129,17 @@ def game_picker():
         return render_template("gamepicker.html", name=name, games=GAMES,
                                difficulties=DIFFICULTIES, errors=errors, chosen_game=game), 400
 
-    round_id = Rounds.create_round(game, difficulty, name, new_secret(game, difficulty))
+    try:
+        secret = new_secret(game, difficulty)
+    except CurrencyRouletteGame.ExchangeRateError as error:
+        # No round is created, so nothing can be scored by mistake
+        print(f"Error: {error}")
+        return render_template("error.html",
+                               message=f"Error: {error}. The round was not started and "
+                                       "no points were changed. Please try again later.",
+                               retry_url=url_for("game_picker", name=name)), 503
+
+    round_id = Rounds.create_round(game, difficulty, name, secret)
     # 303: the browser follows with a GET, so a refresh never posts the form again
     return redirect(url_for(GAMES[game]["page"], round_id=round_id), code=303)
 
@@ -161,6 +195,33 @@ def memory_game(round_id):
     return no_store(render_template("memorygame.html", **page,
                                     notice="The sequence of this round was already shown. "
                                            "Enter the numbers you remember."))
+
+
+@app.route("/currencygame/<round_id>", methods=["GET", "POST"])
+def currency_game(round_id):
+    game_round = load_round(round_id, "currency")
+    if game_round["status"] != "open":
+        return redirect(url_for("result", round_id=round_id), code=303)
+    difficulty = game_round["difficulty"]
+    secret = game_round["secret"]
+    # Only the USD amount is sent to the browser; the correct ILS value stays on the server
+    page = {"round_id": round_id, "difficulty": difficulty, "player": game_round["player_name"],
+            "amount": secret["amount"], "margin": currency_margin(difficulty)}
+
+    if request.method == "POST":
+        text = request.form.get("guess", "")
+        try:
+            guess = CurrencyRouletteGame.parse_guess(text)
+        except ValueError as error:
+            return render_template("currencygame.html", **page,
+                                   error=f"Invalid input: {error}.", value=text), 400
+        # The server decides, with the value stored when the round started
+        interval = CurrencyRouletteGame.get_money_interval(difficulty, Decimal(secret["correct"]))
+        won = CurrencyRouletteGame.is_guess_in_interval(guess, interval)
+        Rounds.finish_round(round_id, won, {"guess": guess})
+        return redirect(url_for("result", round_id=round_id), code=303)
+
+    return render_template("currencygame.html", **page)
 
 
 @app.get("/result/<round_id>")

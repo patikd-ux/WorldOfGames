@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Currency Roulette - World of Games{% endblock %}
+{% block content %}
+  <p class="eyebrow">Currency Roulette - difficulty {{ difficulty }}</p>
+  <h1>How much is it in ILS?</h1>
+  <p>{{ player }}, how much is <strong id="amount">{{ amount }}</strong> USD in ILS today?
+     You win if your guess is within {{ margin }} ILS of the correct value.</p>
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% endif %}
+  <form action="{{ url_for('currency_game', round_id=round_id) }}" method="post">
+    <label>Your guess in ILS
+      <input type="number" name="guess" min="0" step="0.01" inputmode="decimal" value="{{ value or '' }}" required autofocus>
+    </label>
+    <button type="submit">Check my guess</button>
+  </form>
+  <div class="links"><a href="{{ url_for('game_picker', name=player) }}">Choose another game</a></div>
+{% endblock %}
