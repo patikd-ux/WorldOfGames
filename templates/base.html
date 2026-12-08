@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}World of Games{% endblock %}</title>
+  <style>
+    :root {
+      --navy: #0b1f3a;
+      --deep: #12335e;
+      --blue: #1e5aa8;
+      --sky: #5fa8ff;
+      --ice: #e6f0ff;
+      --error: #ff4d4f;
+      --win: #4ade80;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ice);
+      background: radial-gradient(circle at top, var(--blue), var(--deep) 45%, var(--navy));
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      padding: 40px 32px;
+      display: grid;
+      gap: 18px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(95, 168, 255, 0.35);
+      border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .eyebrow { font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sky); }
+    h1 { font-size: 2rem; }
+    p { line-height: 1.5; }
+    form { display: grid; gap: 14px; text-align: left; }
+    label { display: grid; gap: 6px; font-weight: 600; }
+    input, select, button { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(95, 168, 255, 0.5); }
+    input, select { background: var(--ice); color: var(--navy); }
+    fieldset { display: grid; gap: 10px; padding: 12px; border: 1px solid rgba(95, 168, 255, 0.35); border-radius: 12px; }
+    .choice { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+    .choice input { padding: 0; margin-top: 4px; }
+    button { border: none; background: var(--sky); color: var(--navy); font-weight: 700; cursor: pointer; }
+    .error { color: var(--error); font-weight: 600; }
+    .won { color: var(--win); }
+    .lost { color: var(--error); }
+    .links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+    a { color: var(--sky); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <p class="eyebrow">World of Games</p>
+  <h1>Welcome to the World of Games</h1>
+  <p>Here you can find many cool games to play. Choose a game and a difficulty,
+     play a round, and every win adds points to the shared score.</p>
+  <form action="{{ url_for('game_picker') }}" method="get">
+    <label>Your name
+      <input name="name" maxlength="{{ name_max }}" placeholder="Guest" autofocus>
+    </label>
+    <button type="submit">Choose a game</button>
+  </form>
+{% endblock %}

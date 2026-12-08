@@ -1,7 +1,7 @@
 # World of Games (WoG)
 
-A Python console application with three playable games, a shared score with a player
-leaderboard stored in MySQL, and a Flask web service that shows them. Built as a
+Three games you can play in the console or in the browser, with a shared score and a
+player leaderboard stored in MySQL, and a Flask web service that shows them. Built as a
 cumulative DevOps course project.
 
 ## Games
@@ -11,6 +11,7 @@ cumulative DevOps course project.
 
 Difficulty ranges from 1 (easiest) to 5 (hardest). Each win adds `(difficulty * 3) + 5`
 points (8, 11, 14, 17 or 20) to one shared total. A loss or a cancelled round adds nothing.
+The console and the browser use the same game rules and the same score.
 
 ## Leaderboard
 The same points are also credited to the player who won, by the name entered at the start
@@ -25,22 +26,54 @@ of the game. The score page shows a table under the total:
 
 The most recent winner is highlighted with a "last win" tag.
 
+## Play in the browser
+The web games (`MainWeb.py`) follow this flow:
+
+| Page | Route | What happens |
+|---|---|---|
+| Introduction | `/` | Enter your name |
+| Game selection | `/gamepicker` | Choose a game and a difficulty; the server starts a round |
+| Guess Game | `/guessgame/<round_id>` | Enter a number from 1 to the difficulty |
+| Memory Game | `/memorygame/<round_id>` | The sequence shows for 0.7 seconds, then the answer form |
+| Currency Roulette | `/currencygame/<round_id>` | Guess the ILS value of the USD amount shown |
+| Result | `/result/<round_id>` | Won or lost, the correct answer, and links to a new round and the score |
+
+Three rules are enforced on the server:
+
+- **The answer never reaches the browser.** The secret number, the memory sequence and the
+  correct ILS value are stored in MySQL (`game_rounds`). The browser only gets a random
+  32-character round id.
+- **A round counts once.** The server decides the result and the points. Finishing a round
+  locks its row, marks it won or lost and adds the points in one transaction. Refreshing the
+  result page or sending the same answer again shows the saved result and adds nothing.
+- **Input is checked on the server**, with the same functions as the console game, even though
+  the browser forms also check it.
+
+In the Memory Game the sequence is removed from the page after 0.7 seconds, not only hidden,
+and it is sent only on the first view of a round: a refresh shows the answer form without it.
+If the exchange-rate service is not available, Currency Roulette shows a clear error, starts
+no round and changes no points.
+
 ## Components
 | File | Responsibility |
 |---|---|
 | `MainGame.py` | Console entry point: asks for the player name and starts the menu |
 | `Live.py` | Welcome message, main menu, game selection; awards points after a win |
-| `GuessGame.py`, `MemoryGame.py`, `CurrencyRouletteGame.py` | Game logic |
+| `GuessGame.py`, `MemoryGame.py`, `CurrencyRouletteGame.py` | Game rules, shared by the console and the browser; input checks (`parse_numbers`, `parse_guess`) without `input()` or `print()` |
+| `MainWeb.py` | Flask web games: introduction, game selection, a page per game, result |
+| `Rounds.py` | Web rounds in MySQL: start a round, show the memory sequence once, finish a round exactly once |
 | `Score.py` | The points formula; saves a win (total + leaderboard) in one MySQL transaction; reads the score and the ranking |
 | `Database.py` | Builds the MySQL connection address from environment variables |
-| `Utils.py` | `BAD_RETURN_CODE`, `Screen_cleaner` and the shared number input |
+| `Utils.py` | `BAD_RETURN_CODE`, `Screen_cleaner` and the shared number check (`parse_number_in_range`) |
 | `MainScores.py` | Flask web service that shows the score and the leaderboard (`templates/score.html`) |
+| `templates/` | `base.html` (shared layout) and one page per step of the web flow, plus `score.html` |
 | `alembic.ini`, `migrations/` | Database migrations (Alembic): the tables are created and changed only here |
 | `Dockerfile` | One image for the score service and the migrations (runs as a regular user, not root) |
-| `docker-compose.yml` | The full stack: `mysql`, `migrate`, `scores` |
+| `docker-compose.yml` | The stack: `mysql`, `migrate`, `scores` |
 | `docker-compose.test.yml` | Isolated test stack: in-memory MySQL with known test data |
 | `.env.example` | Template for the database settings (copy it to `.env`) |
-| `tests/test_score.py` | Unit tests (pytest): points, names, database errors, score page |
+| `tests/test_score.py`, `tests/test_web.py` | Unit tests (pytest): score rules and the web flow |
+| `tests/conftest.py` | Shared test setup (a database that cannot be reached) |
 | `tests/seed-test-data.sql` | Known data for the test stack |
 | `tests/e2e.py` | Selenium browser test of the score service |
 
@@ -54,20 +87,23 @@ The most recent winner is highlighted with a "last win" tag.
 Python dependencies are pinned in `requirements.txt` (`requests`, `Flask`, `PyMySQL`,
 `SQLAlchemy`, `alembic`, `selenium`, `pytest` and their dependencies).
 
-## Where the score is stored
-The total and the leaderboard live **only** in MySQL, in the `games` database:
+## Where the data is stored
+Everything lives **only** in MySQL, in the `games` database:
 
 | Table | Columns | Content |
 |---|---|---|
 | `users_scores` | `user_id`, `score` | One row: `user_id = 1` holds the shared total of all games |
 | `player_scores` | `player_name`, `score`, `wins`, `last_win_at` | One row per player (the leaderboard) |
+| `game_rounds` | `round_id`, `game`, `difficulty`, `player_name`, `secret`, `answer`, `status`, `points`, `created_at`, `shown_at`, `finished_at` | One row per browser round: its secret answer and, once finished, its result |
 
 - A win is saved with **atomic increments** (`INSERT ... ON DUPLICATE KEY UPDATE score = score + N`)
   inside **one transaction**: the total and the player's row are saved together or not at all,
   and two wins at the same moment never overwrite each other.
+- A browser round goes from `open` to `won` or `lost` only once; its points are added in the
+  same transaction.
 - No row yet means no wins yet (score `0`). A database that cannot be reached is reported as an
-  error: the game says the points were not recorded, and the score page answers with HTTP 500.
-  There is no fallback to a file.
+  error: the console says the points were not recorded, the score page answers with HTTP 500
+  and the web games with HTTP 503. There is no fallback to a file or to memory.
 - The data sits in the Docker volume `worldofgames_wog-mysql-data`, so it survives rebuilds and
   new containers.
 
@@ -75,7 +111,7 @@ The total and the leaderboard live **only** in MySQL, in the `games` database:
 > so those files and the `SCORES_FILE_NAME` setting are no longer used.
 
 ## Configuration
-All database settings come from environment variables. Passwords are never written in code,
+All settings come from environment variables. Passwords are never written in code,
 in the image or in Git.
 
 | Variable | Used by | Value |
@@ -85,9 +121,11 @@ in the image or in Git.
 | `MYSQL_USER`, `MYSQL_PASSWORD` | MySQL, the app | The app's database user (from `.env`) |
 | `WOG_DB_HOST` | the app | `mysql` inside Docker (the service name); default `localhost` on your machine |
 | `WOG_DB_PORT` | the app | `3306` |
+| `WOG_SCORE_URL` | web games | Where the "See the score" link points; default `http://localhost:8777/` |
+| `WOG_EXCHANGE_API_URL` | web games | Optional, for tests only: another exchange-rate address, for example to simulate a failure |
 
 `docker compose` reads `.env` by itself. Programs on your own machine (the console game,
-`alembic`) need it loaded into the terminal first - see step 5 below.
+the web games, `alembic`) need it loaded into the terminal first - see step 5 below.
 
 ## Startup order
 `docker compose up` starts the services in this order, each one only after the previous one is ready:
@@ -139,7 +177,7 @@ docker compose ps -a
 The first start takes about 30 seconds. `wog-mysql` should be `healthy`,
 `wog-migrate` `Exited (0)` and `wog-scores` `Up`. Open http://localhost:8777: the score is `0`.
 
-### 5. Play
+### 5. Play in the console
 Load the settings into the terminal, then start the game:
 ```bash
 set -a; source .env; set +a      # Git Bash / Linux / macOS
@@ -152,7 +190,16 @@ Get-Content .env | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $na
 Enter your name, choose a game and a difficulty from 1 to 5. Every win is saved in MySQL;
 refresh http://localhost:8777 to see the new total and leaderboard.
 
-### 6. Stop
+### 6. Play in the browser
+With the stack running (step 4) and the settings loaded (step 5):
+```bash
+python MainWeb.py
+```
+Open http://localhost:5001, enter your name and play. Wins appear on http://localhost:8777.
+Stop the web games with `Ctrl+C`. (The web games run on your machine for now; their own
+Docker image is the next project stage.)
+
+### 7. Stop
 ```bash
 docker compose down              # stops and removes the containers; the scores are kept
 ```
@@ -174,10 +221,13 @@ Open http://localhost:5000. Stop it with `Ctrl+C`.
 | `Access denied for user` | `.env` was changed after MySQL's first start | Put the original passwords back in `.env` |
 | `wog-migrate` shows `Exited (1)` | A migration failed | `docker logs wog-migrate` shows the reason |
 | The score page shows "Error: the score is not available" (HTTP 500) | The service cannot reach MySQL | `docker compose ps -a`, then `docker logs wog-mysql` |
+| A web game shows "the game database is not available" (HTTP 503) | The web games cannot reach MySQL, or the settings are not loaded | Check the stack (step 4) and load the settings (step 5); the terminal running `MainWeb.py` prints the reason |
+| `Table 'games.game_rounds' doesn't exist` | The database is at an older migration | `alembic upgrade head` (stack running, settings loaded) |
+| Currency Roulette says it could not retrieve the exchange rate | No internet connection, or the rate service is down | Connect and try again, or play another game; no round was started |
 | `port is already allocated` | Another program uses port 8777 or 3306 (for example a local MySQL) | Stop that program, or remove old containers with `docker compose down` |
+| `Address already in use` from `MainWeb.py` | The web games are already running in another terminal | Use that one, or stop it with `Ctrl+C` |
 | `error during connect` from `docker` | Docker Desktop is not running | Start Docker Desktop and run the command again |
 | `ModuleNotFoundError` | The venv is not active in this terminal | Activate it (step 2) |
-| Currency Roulette cannot get the exchange rate | No internet connection | Connect and try again, or play another game |
 
 ## Database migrations
 The tables are created and changed only by Alembic migrations in `migrations/versions/`:
@@ -186,6 +236,7 @@ The tables are created and changed only by Alembic migrations in `migrations/ver
 |---|---|
 | `4c6f5a005d7d` | Creates `users_scores` |
 | `4ca6691a5549` | Creates `player_scores` |
+| `1a0ec15cfaf1` | Creates `game_rounds` (browser rounds) |
 
 - The `migrate` service runs `alembic upgrade head` on every `docker compose up`. Running it
   again is safe: Alembic records the applied revision in the `alembic_version` table and only
@@ -203,10 +254,19 @@ The tables are created and changed only by Alembic migrations in `migrations/ver
 ```bash
 python -m pytest -v            # from the project folder, with the venv active
 ```
-The unit tests need no Docker and no database. They cover the points per difficulty
-(8 to 20), the player name rules, a database that cannot be reached (an error, never a
-silent `0`), a missing setting, and the score page (the score, and HTTP 500 on a database error).
-Use `python -m pytest` (not plain `pytest`) so that `import Score` works from `tests/`.
+The 45 unit tests need no Docker, no database and no internet connection:
+
+- **Score rules** (`tests/test_score.py`): the points per difficulty (8 to 20), the player name
+  rules, a database that cannot be reached (an error, never a silent `0`), a missing setting,
+  and the score page (the score, and HTTP 500 on a database error).
+- **Web flow** (`tests/test_web.py`): game selection and its validation, each game's win, loss
+  and invalid input, a win counted once despite a repeated answer and refreshes, the memory
+  sequence sent once and not cached, the correct currency value never in the page, the original
+  currency margins, an exchange-rate failure (HTTP 503, no round), unknown rounds (404) and a
+  database that cannot be reached (HTTP 503).
+
+The web tests replace the database with an in-memory stand-in and fix the random values, in
+the tests only. Use `python -m pytest` (not plain `pytest`) so that `import Score` works from `tests/`.
 
 ## Browser test (isolated test stack)
 The browser test runs against a separate test stack that never touches your real scores:

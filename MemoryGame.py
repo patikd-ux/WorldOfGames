@@ -14,17 +14,28 @@ def display_sequence(sequence):
     Screen_cleaner()
 
 
+def parse_numbers(text, difficulty):
+    """Turn the player's text into a list of exactly `difficulty` whole numbers.
+
+    Raises ValueError with a message for the player. Shared by the command line
+    and the web page, so both validate the answer in exactly the same way.
+    """
+    parts = str(text).split()
+    if len(parts) != difficulty:
+        raise ValueError(f"please enter exactly {difficulty} numbers")
+    try:
+        return [int(part) for part in parts]
+    except ValueError:
+        raise ValueError("please enter whole numbers only, separated by spaces") from None
+
+
 def get_list_from_user(difficulty):
     while True:
         user_input = input(f"Enter the {difficulty} numbers you saw, separated by spaces: ")
-        parts = user_input.split()
-        if len(parts) != difficulty:
-            print(f"Invalid input: please enter exactly {difficulty} numbers.")
-            continue
         try:
-            return [int(part) for part in parts]
-        except ValueError:
-            print("Invalid input: please enter whole numbers only, separated by spaces.")
+            return parse_numbers(user_input, difficulty)
+        except ValueError as error:
+            print(f"Invalid input: {error}.")
 
 
 def is_list_equal(list_a, list_b):
@@ -38,4 +49,3 @@ def play(difficulty):
     result = is_list_equal(sequence, user_list)
     print("The sequence was: " + " ".join(str(n) for n in sequence))
     return result
-
